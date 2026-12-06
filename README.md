@@ -4,7 +4,7 @@ A mail client that reads your inbox before you do.
 
 Sift is a full MERN application, but it is not another Gmail skin with a folder list and a compose box. Displaying email is easy. Working out which of it deserves your attention is the hard part, so that is where the code went. Every message is embedded, sorted by what it asks of you, and searchable by meaning as well as by keyword.
 
-**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Thread digests, the inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
+**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Stage 7 has started with streamed thread summaries. Commitments and cached digests, the inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
 
 ## What works now
 
@@ -30,6 +30,15 @@ Gmail gives you Primary, Social and Promotions. Sift sorts by what a message ask
 
 Triage is measured against 200 messages labelled by hand, scored zero-shot and again after 10, 25 and 50 corrections (`npm run eval:triage`). The numbers will be added here once labelling is finished.
 
+### Thread summaries
+
+Open a conversation and press Summarize (or pick it from `⌘K`), and a few sentences on what the thread is about and where it stands appear word by word as the model writes them. On a short thread the first words show about a second after asking. A nine-message thread of 3,700 prompt tokens takes about seven seconds to start and thirteen to finish, on a GPU with 12 GB.
+
+- The text comes over server-sent events from an Express route, read in the browser with fetch and a stream reader rather than EventSource, so a stopped summary can be cancelled and an expired session renewed and retried. Stopping one, or closing the conversation, cancels the generation in Ollama as well.
+- The model reads each message without the earlier mail it quotes, and with the user's own messages marked as theirs. A thread too long for the budget (16,000 characters) keeps its first message and as many of the newest as fit, and the summary says how many in between it skipped.
+- Ollama's default context on this machine was 4,096 tokens, picked from free memory, and it cuts a longer prompt without saying so. Sift asks for 8,192 on every call, the same for triage and summaries so the model is never reloaded between them.
+- A 9B model will sometimes turn "on Thursday" into a wrong date, so the prompt tells it to repeat dates as the mail gives them and not to work any out. It still slips now and then, which is why the summary is labelled with the model that wrote it.
+
 ### A mail client underneath
 
 - Real mail in and out: IMAP sync with imapflow (headers first, bodies fetched in a second pass, a UID watermark so a restart picks up where it stopped) and SMTP sending with Nodemailer.
@@ -42,7 +51,7 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Coming next
 
-- **Thread digests:** a long thread summarised as it streams in, with commitments such as "send the contract by Friday" listed separately.
+- **Commitments and cached digests:** who owes what by when, such as "send the contract by Friday", listed apart from the summary, and digests kept until a new reply arrives so reopening a thread is instant.
 - **Ask the inbox:** a chat panel that answers from your retrieved mail, cites the messages it used, and says so when nothing relevant came back.
 - **Follow-up radar:** mail you sent that never got a reply.
 
@@ -56,7 +65,7 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Tests
 
-548 tests on the server and 220 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
+573 tests on the server and 236 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
 
 ## Running it
 
