@@ -11,7 +11,12 @@ export function getAi() {
   current ??=
     env.AI_PROVIDER === 'hosted'
       ? createHostedProvider()
-      : createOllamaProvider({ host: env.OLLAMA_HOST, embeddingModel: env.EMBEDDING_MODEL, chatModel: env.CHAT_MODEL });
+      : createOllamaProvider({
+          host: env.OLLAMA_HOST,
+          embeddingModel: env.EMBEDDING_MODEL,
+          chatModel: env.CHAT_MODEL,
+          contextTokens: env.OLLAMA_NUM_CTX,
+        });
   return current;
 }
 

@@ -174,7 +174,7 @@ describe('generate', () => {
           ],
           stream: true,
           think: false,
-          options: { temperature: 0, num_predict: 20 },
+          options: { temperature: 0, num_ctx: 8192, num_predict: 20 },
         },
       },
     ]);
@@ -257,7 +257,19 @@ describe('generate', () => {
     handle = (req, res) => stream(res, [chunk('ok'), done()]);
     await provider().generate({ messages: [{ role: 'user', content: 'x' }] });
     expect(received[0].body).not.toHaveProperty('format');
-    expect(received[0].body.options).toEqual({ temperature: 0.2 });
+    expect(received[0].body.options).toEqual({ temperature: 0.2, num_ctx: 8192 });
+  });
+
+  // Ollama would otherwise pick a context from the memory it finds, 4,096
+  // tokens on the machine Sift was built on, and cut longer prompts without
+  // saying so. The size is the same on every call, so the model is not
+  // reloaded between a triage and a summary.
+  it('asks for the same context size on every call, as configured', async () => {
+    handle = (req, res) => stream(res, [chunk('ok'), done()]);
+    const roomy = provider({ contextTokens: 16384 });
+    await roomy.generate({ messages: [{ role: 'user', content: 'x' }], maxTokens: 5 });
+    await roomy.generate({ messages: [{ role: 'user', content: 'y' }], format: 'json' });
+    expect(received.map((r) => r.body.options.num_ctx)).toEqual([16384, 16384]);
   });
 
   it('says when the answer stopped at the token limit', async () => {

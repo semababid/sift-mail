@@ -17,6 +17,12 @@ const baseName = (model) => model.split(':')[0].split('/').pop();
 // load, the first time it is used after a while.
 const EMBED_TIMEOUT_MS = 30_000;
 const GENERATE_TIMEOUT_MS = 180_000;
+// How many tokens of prompt and answer the chat model holds at once. Ollama
+// picks a size from the memory it finds, which was 4,096 on a 12 GB card:
+// enough for triage, whose largest prompt is under 3,000, but not for a
+// long thread, and a prompt past it is cut from the front without a word.
+// Every call sends the same size, since Ollama reloads the model to change it.
+const CONTEXT_TOKENS = 8192;
 
 // An error thrown by the caller's own onText, carried out of the stream so it
 // reaches the caller as it was. Turned into an AiError it would blame Ollama
@@ -36,6 +42,7 @@ export function createOllamaProvider({
   dims = EMBEDDING_DIMS,
   embedTimeoutMs = EMBED_TIMEOUT_MS,
   generateTimeoutMs = GENERATE_TIMEOUT_MS,
+  contextTokens = CONTEXT_TOKENS,
 }) {
   // Which of the two gave up: the caller, or the clock.
   function failure(err, { signal, timeout, timeoutMs }) {
@@ -155,7 +162,7 @@ export function createOllamaProvider({
           think: false,
           format,
           ...(logprobs ? { logprobs: true, top_logprobs: logprobs } : {}),
-          options: { temperature, ...(maxTokens ? { num_predict: maxTokens } : {}) },
+          options: { temperature, num_ctx: contextTokens, ...(maxTokens ? { num_predict: maxTokens } : {}) },
         },
         {
           model: chatModel,

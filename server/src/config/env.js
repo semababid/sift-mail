@@ -51,6 +51,7 @@ const schema = z
     OLLAMA_HOST: z.url().default('http://localhost:11434'),
     EMBEDDING_MODEL: z.string().min(1).default('bge-m3'),
     CHAT_MODEL: z.string().min(1).default('qwen3.5:9b'),
+    OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).default(8192),
 
     // Where attachment files are kept, and the size limit. A message being
     // sent may carry this much in all. An imported file over it is listed on
