@@ -12,4 +12,5 @@ threadRouter.get('/', validate({ query: listThreadsQuery }), threads.list);
 // Before /:id, which would take "buckets" for an id.
 threadRouter.get('/buckets', validate({ query: bucketCountsQuery }), threads.buckets);
 threadRouter.get('/:id', threads.show);
+threadRouter.get('/:id/digest', threads.digest);
 threadRouter.post('/batch', validate({ body: threadBatchBody }), threads.batch);

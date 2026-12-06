@@ -1,4 +1,8 @@
 import * as threadService from '../services/thread.service.js';
+import { AiError } from '../services/ai/index.js';
+import { digestMessages, summarizeThread } from '../services/digest/summarize.js';
+import { openEventStream } from '../lib/event-stream.js';
+import { conflict } from '../lib/errors.js';
 
 export async function list(req, res) {
   const { folder, label, bucket, cursor } = req.valid.query;
@@ -26,4 +30,39 @@ export async function batch(req, res) {
 
 export async function buckets(req, res) {
   res.json({ buckets: await threadService.countBuckets(req.userId, req.valid.query) });
+}
+
+// A summary of the thread, streamed as server-sent events:
+//   start  { messageCount }        before the model is asked
+//   text   { text }                each piece of the summary as it is written
+//   done   { summary, cutOff, model, messageCount, omitted }
+//   error  { code, message }       instead of done, when the model fails
+// A thread that is not there, or not the user's, is a plain 404 before any of
+// that. Closing the connection stops the model.
+export async function digest(req, res) {
+  const { messages } = await threadService.getThread(req.userId, req.params.id);
+  const shown = digestMessages(messages);
+  if (shown.length === 0) throw conflict('this thread has only drafts in it', 'nothing_to_summarize');
+
+  const stream = openEventStream(res);
+  stream.send('start', { messageCount: shown.length });
+  try {
+    const result = await summarizeThread(shown, {
+      user: req.user,
+      signal: stream.signal,
+      onText: (text) => stream.send('text', { text }),
+    });
+    stream.send('done', result);
+  } catch (err) {
+    // Nobody is there to tell.
+    if (stream.signal.aborted) return;
+    if (err instanceof AiError) {
+      stream.send('error', { code: err.code, message: err.message });
+    } else {
+      req.log.error({ err }, 'thread digest failed');
+      stream.send('error', { code: 'internal', message: 'The summary failed on the server.' });
+    }
+  } finally {
+    stream.end();
+  }
 }
