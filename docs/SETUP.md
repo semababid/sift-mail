@@ -97,6 +97,8 @@ npm run test:atlas --workspace=server
 
 16 GB is comfortable but not unlimited. Ollama, Mongo, Redis, Vite and a browser at once will get tight if you also load an 8B model. Keep the chat model at 3B or 4B while developing and save the bigger one for checking output quality.
 
+Ollama picks how much text the chat model reads at once from the memory it finds, and here that came to 4,096 tokens: enough for triage, not for summarising a long thread. `OLLAMA_NUM_CTX` in `.env` sets it instead, 8,192 by default. The first call after changing it reloads the model, which takes a few seconds. If the model will not load at that size, lower it, knowing that Ollama cuts the start off a prompt that does not fit, instructions and all, so summaries of long threads get worse.
+
 `gh` is not installed either. Not required, but it makes pushing this to GitHub less annoying:
 
 ```bash
