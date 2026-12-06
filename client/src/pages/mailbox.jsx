@@ -401,6 +401,17 @@ export default function Mailbox({ mode }) {
     });
   }
 
+  // The palette's way of pressing Summarize in the open conversation. A new
+  // object each time, so asking twice summarizes twice.
+  const [summarizeAsk, setSummarizeAsk] = useState(null);
+  function summarizeOpen() {
+    if (!threadId || !conversation.data) return say('Open a conversation to summarize it.');
+    if (!conversation.data.messages.some((message) => !message.isDraft)) {
+      return say('There is nothing to summarize in this conversation yet.');
+    }
+    setSummarizeAsk({ threadId });
+  }
+
   function composeClosed(outcome) {
     setDialog(null);
     setCompose(null);
@@ -460,6 +471,7 @@ export default function Mailbox({ mode }) {
     { id: 'star', title: 'Star or unstar', keys: 's', run: starTargets },
     ...(notice?.undo ? [{ id: 'undo', title: 'Undo archive', keys: 'z', run: notice.undo }] : []),
     { id: 'select', title: 'Select conversation', keys: 'x', run: selectOpen },
+    { id: 'summarize', title: 'Summarize conversation', run: summarizeOpen },
     { id: 'search', title: 'Search mail', keys: '/', run: focusSearch },
     ...BUCKETS.map((entry) => ({ id: `move-${entry.id}`, title: `Move to ${entry.name}`, keys: entry.key, run: () => moveTargets(entry.id) })),
     ...BUCKETS.map((entry) => ({ id: `show-${entry.id}`, title: `Show ${entry.name}`, run: () => navigate(`/inbox?bucket=${entry.id}`) })),
@@ -579,6 +591,7 @@ export default function Mailbox({ mode }) {
           onReply={reply}
           onContinueDraft={continueDraft}
           onToggleStar={toggleStar}
+          summarizeAsk={summarizeAsk}
         />
       </div>
 
