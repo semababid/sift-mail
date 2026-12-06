@@ -105,7 +105,7 @@ export async function makeThread(userId, specs, { labelIds = [], subject = 'Betr
     specs.map((spec, i) => ({
       userId,
       threadId,
-      from: { address: 'someone@example.com' },
+      from: spec.from ?? { address: 'someone@example.com' },
       subject,
       bodyText: spec.body ?? `message ${i}`,
       snippet: spec.body ?? `message ${i}`,

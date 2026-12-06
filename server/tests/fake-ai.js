@@ -18,21 +18,36 @@ export function vectorFor(text) {
 // `state.bucket(request)` picks, read_only unless set, or with whatever text
 // `state.answer(request)` gives instead. It is cancelled by its signal, and
 // every request is kept in `asked`.
+//
+// A request with onText gets the answer in pieces: those `state.pieces`
+// splits it into, one word each unless set, with `state.pieceDelayMs` between
+// them. `state.doneReason` is what the answer ends with.
 export function fakeAi(model = 'fake/embedder') {
   const calls = [];
   const asked = [];
-  const state = { delayMs: 0, fail: null, failTimes: Infinity, bucket: () => 'read_only', answer: null };
+  const state = {
+    delayMs: 0,
+    fail: null,
+    failTimes: Infinity,
+    bucket: () => 'read_only',
+    answer: null,
+    pieces: (text) => text.match(/\s*\S+\s*/g) ?? [],
+    pieceDelayMs: 0,
+    doneReason: 'stop',
+  };
+
+  const pause = (ms, signal) =>
+    new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(new AiError('aborted', 'the request was cancelled'));
+      const timer = setTimeout(resolve, ms);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new AiError('aborted', 'the request was cancelled'));
+      });
+    });
 
   async function behave(signal) {
-    if (state.delayMs) {
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, state.delayMs);
-        signal?.addEventListener('abort', () => {
-          clearTimeout(timer);
-          reject(new AiError('aborted', 'the request was cancelled'));
-        });
-      });
-    }
+    if (state.delayMs) await pause(state.delayMs, signal);
     if (state.fail && state.failTimes > 0) {
       state.failTimes -= 1;
       throw new AiError(state.fail, `the model failed (${state.fail})`);
@@ -55,7 +70,13 @@ export function fakeAi(model = 'fake/embedder') {
       asked.push(request);
       await behave(request.signal);
       const text = state.answer?.(request) ?? JSON.stringify({ label: state.bucket(request), reason: 'Fake reason.' });
-      return { text, doneReason: 'stop', usage: { inputTokens: 0, outputTokens: 0 }, tokens: null };
+      if (request.onText) {
+        for (const piece of state.pieces(text)) {
+          if (state.pieceDelayMs) await pause(state.pieceDelayMs, request.signal);
+          request.onText(piece);
+        }
+      }
+      return { text, doneReason: state.doneReason, usage: { inputTokens: 0, outputTokens: 0 }, tokens: null };
     },
   };
 }
