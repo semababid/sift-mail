@@ -7,10 +7,12 @@ import { messageDate, personName } from '../../lib/format.js';
 import { replyRecipients } from '../compose/reply.js';
 import Attachments from './attachments.jsx';
 import { BucketNote } from './buckets.jsx';
+import ThreadDigest from '../digest/thread-digest.jsx';
 import { useMarkRead, useThread } from './queries.js';
 
 // `onReply(message, { all })`, `onContinueDraft(draft)` and `onToggleStar(thread)`
 // are handled by the mailbox page, which owns compose and the thread actions.
+// `summarizeAsk` is how its command palette asks for a summary (see ThreadDigest).
 export default function ReadingPane({ threadId, closeTo, ...actions }) {
   if (!threadId) {
     return (
@@ -24,7 +26,7 @@ export default function ReadingPane({ threadId, closeTo, ...actions }) {
   return <Conversation key={threadId} threadId={threadId} closeTo={closeTo} {...actions} />;
 }
 
-function Conversation({ threadId, closeTo, onReply, onContinueDraft, onToggleStar }) {
+function Conversation({ threadId, closeTo, onReply, onContinueDraft, onToggleStar, summarizeAsk }) {
   const user = useSignedInUser();
   const conversation = useThread(threadId);
   const { mutate: markRead } = useMarkRead();
@@ -96,6 +98,7 @@ function Conversation({ threadId, closeTo, onReply, onContinueDraft, onToggleSta
           />
         </div>
         <BucketNote thread={thread} messages={conversation.data.messages} />
+        <ThreadDigest threadId={threadId} messages={conversation.data.messages} ask={summarizeAsk} />
       </header>
       <ol className="space-y-4 px-8 py-6">
         {conversation.data.messages.map((message) => (
