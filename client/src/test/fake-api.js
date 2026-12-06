@@ -109,6 +109,22 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
     drafts: new Map(drafts.map((draft) => [draft.id, draft])),
     sent: [],
     draftLog: [],
+    // The summary the digest route streams, a piece per text event. `hold`
+    // stops it after that many pieces until `release()`; `failure` sends an
+    // error event instead of done, and `drop` ends the stream with neither.
+    // `status` refuses the request outright, once if `statusOnce`.
+    digest: {
+      pieces: ['Mara ', 'asks whether ', 'tomorrow ', 'still works.'],
+      model: 'fake/chat',
+      omitted: 0,
+      cutOff: false,
+      hold: null,
+      release: null,
+      failure: null,
+      drop: false,
+      status: null,
+      statusOnce: false,
+    },
   };
   const calls = [];
   let draftCount = 0;
@@ -180,6 +196,42 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
       return HttpResponse.json({
         buckets: { needs_reply: count('needs_reply'), waiting_on_them: count('waiting_on_them'), do_at_a_time: count('do_at_a_time'), read_only: count('read_only') },
       });
+    }),
+
+    http.get('/api/threads/:id/digest', ({ request, params }) => {
+      record(request);
+      const digest = state.digest;
+      const thread = state.threads.find((t) => t.id === params.id);
+      if (!thread) return HttpResponse.json({ error: 'thread not found', code: 'not_found' }, { status: 404 });
+      if (digest.status) {
+        const status = digest.status;
+        if (digest.statusOnce) digest.status = null;
+        return status === 401
+          ? HttpResponse.json({ error: 'not authenticated', code: 'token_expired' }, { status })
+          : failure(status);
+      }
+
+      const messageCount = (state.messages[thread.id] ?? []).filter((m) => !m.isDraft).length;
+      const encoder = new TextEncoder();
+      let held = Promise.resolve();
+      if (digest.hold != null) held = new Promise((resolve) => (digest.release = resolve));
+      const body = new ReadableStream({
+        async start(controller) {
+          const send = (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          send('start', { messageCount });
+          for (const [i, text] of digest.pieces.entries()) {
+            if (i === digest.hold) await held;
+            send('text', { text });
+          }
+          if (digest.failure) send('error', digest.failure);
+          else if (!digest.drop) {
+            const { model, omitted, cutOff } = digest;
+            send('done', { summary: digest.pieces.join('').trim(), cutOff, model, messageCount, omitted });
+          }
+          controller.close();
+        },
+      });
+      return new HttpResponse(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
     }),
 
     http.get('/api/threads/:id', ({ request, params }) => {
@@ -391,6 +443,7 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
   return {
     handlers,
     state,
+    calls,
     count: (call) => calls.filter((c) => c.call === call).length,
     // The cursor of every list request so far, null for a first page.
     cursors: () => calls.filter((c) => c.call === 'GET /api/threads').map((c) => c.url.searchParams.get('cursor')),
