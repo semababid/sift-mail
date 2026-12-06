@@ -157,7 +157,7 @@ Done when the numbers move after you correct it.
 
 ## Stage 7: Thread digest
 
-**7.1** Summarise a thread, streamed over the socket so text appears as it is generated rather than after eight seconds of nothing.
+**7.1** Summarise a thread, streamed to the browser as server-sent events so text appears as it is generated rather than after eight seconds of nothing.
 `add streaming thread summary`
 
 **7.2** Extract commitments separately: who owes what, by when.
