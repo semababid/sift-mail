@@ -65,6 +65,11 @@ function parseEvent(block) {
   return { event, data: JSON.parse(data.join('\n')) };
 }
 
+// Numbers every summary written in this tab. What is worked out from one, as
+// the commitments are, is cached under it, and a number never comes round
+// again, even for a thread closed and opened again.
+let runs = 0;
+
 function explain(err) {
   if (err instanceof DigestError) {
     if (err.status === 404) return 'This conversation is not here any more.';
@@ -91,7 +96,8 @@ export function useDigest(threadId) {
     running.current?.abort();
     const mine = new AbortController();
     running.current = mine;
-    setState({ status: 'waiting', text: '' });
+    runs += 1;
+    setState({ status: 'waiting', text: '', run: runs });
 
     let ended = false;
     const onEvent = ({ event, data }) => {
@@ -101,7 +107,7 @@ export function useDigest(threadId) {
       else if (event === 'text') setState((s) => ({ ...s, status: 'writing', text: s.text + data.text }));
       else if (event === 'done') {
         ended = true;
-        setState({ status: 'done', text: data.summary, result: data });
+        setState((s) => ({ status: 'done', text: data.summary, result: data, run: s.run }));
       } else if (event === 'error') {
         ended = true;
         setState((s) => ({ ...s, status: 'failed', error: `The model could not finish the summary: ${data.message}.` }));

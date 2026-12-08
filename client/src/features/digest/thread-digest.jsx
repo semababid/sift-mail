@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useDigest } from './stream.js';
+import Commitments from './commitments.jsx';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -61,6 +62,7 @@ export default function ThreadDigest({ threadId, messages, ask }) {
         {digest.status === 'stopped' && <p className="text-stone-500">Stopped.</p>}
         {digest.status === 'done' && <DigestNote result={digest.result} />}
       </div>
+      {digest.status === 'done' && <Commitments threadId={threadId} run={digest.run} messages={messages} />}
 
       <div className="mt-2 flex gap-3">
         {busy ? (

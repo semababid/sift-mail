@@ -125,6 +125,9 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
       status: null,
       statusOnce: false,
     },
+    // What the commitments route answers: `list`, after `wait` settles if it
+    // is set, or the error `failure` ({ status, code, error }).
+    commitments: { list: [], wait: null, failure: null },
   };
   const calls = [];
   let draftCount = 0;
@@ -196,6 +199,17 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
       return HttpResponse.json({
         buckets: { needs_reply: count('needs_reply'), waiting_on_them: count('waiting_on_them'), do_at_a_time: count('do_at_a_time'), read_only: count('read_only') },
       });
+    }),
+
+    http.get('/api/threads/:id/commitments', async ({ request, params }) => {
+      record(request);
+      const { list, wait, failure: fails } = state.commitments;
+      const thread = state.threads.find((t) => t.id === params.id);
+      if (!thread) return HttpResponse.json({ error: 'thread not found', code: 'not_found' }, { status: 404 });
+      if (wait) await wait;
+      if (fails) return HttpResponse.json({ error: fails.error, code: fails.code }, { status: fails.status });
+      const messageCount = (state.messages[thread.id] ?? []).filter((m) => !m.isDraft).length;
+      return HttpResponse.json({ commitments: list, model: 'fake/chat', messageCount, omitted: 0 });
     }),
 
     http.get('/api/threads/:id/digest', ({ request, params }) => {
