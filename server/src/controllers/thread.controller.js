@@ -1,6 +1,7 @@
 import * as threadService from '../services/thread.service.js';
 import { AiError } from '../services/ai/index.js';
 import { digestMessages, summarizeThread } from '../services/digest/summarize.js';
+import { findCommitments } from '../services/digest/commitments.js';
 import { openEventStream } from '../lib/event-stream.js';
 import { conflict } from '../lib/errors.js';
 
@@ -65,4 +66,19 @@ export async function digest(req, res) {
   } finally {
     stream.end();
   }
+}
+
+// Who in the thread owes what, to whom and by when, as JSON. Asked for after
+// the summary, as a call of its own. Closing the connection stops the model,
+// as for the summary; a failing model answers with its AiError code.
+export async function commitments(req, res) {
+  const { messages } = await threadService.getThread(req.userId, req.params.id);
+  const shown = digestMessages(messages);
+  if (shown.length === 0) throw conflict('this thread has only drafts in it', 'nothing_to_summarize');
+
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) gone.abort();
+  });
+  res.json(await findCommitments(shown, { user: req.user, signal: gone.signal }));
 }

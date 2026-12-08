@@ -13,4 +13,5 @@ threadRouter.get('/', validate({ query: listThreadsQuery }), threads.list);
 threadRouter.get('/buckets', validate({ query: bucketCountsQuery }), threads.buckets);
 threadRouter.get('/:id', threads.show);
 threadRouter.get('/:id/digest', threads.digest);
+threadRouter.get('/:id/commitments', threads.commitments);
 threadRouter.post('/batch', validate({ body: threadBatchBody }), threads.batch);
