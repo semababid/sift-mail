@@ -4,7 +4,7 @@ A mail client that reads your inbox before you do.
 
 Sift is a full MERN application, but it is not another Gmail skin with a folder list and a compose box. Displaying email is easy. Working out which of it deserves your attention is the hard part, so that is where the code went. Every message is embedded, sorted by what it asks of you, and searchable by meaning as well as by keyword.
 
-**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Stage 7 has started with streamed thread summaries. Commitments and cached digests, the inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
+**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Stage 7 has started: thread summaries stream in, with a list of who owes what under them. Cached digests, the inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
 
 ## What works now
 
@@ -39,6 +39,13 @@ Open a conversation and press Summarize (or pick it from `⌘K`), and a few sent
 - Ollama's default context on this machine was 4,096 tokens, picked from free memory, and it cuts a longer prompt without saying so. Sift asks for 8,192 on every call, the same for triage and summaries so the model is never reloaded between them.
 - A 9B model will sometimes turn "on Thursday" into a wrong date, so the prompt tells it to repeat dates as the mail gives them and not to work any out. It still slips now and then, which is why the summary is labelled with the model that wrote it.
 
+**Who owes what.** Under a finished summary comes a list of the thread's commitments: "You owe Jonas Weber: come and help with the move, on 25 June". It is a second model call, held to a JSON schema, and it starts only once the summary is done so the two never wait on the model together. Each commitment links to the message it was made in, so it is quick to check. That matters, because this is the harder job for a small model:
+
+- Without help it mixed up who asked and who has to do it, writing "Aisha: bring your laptop" when Aisha asked you to bring yours. Naming the fields `who_does_it` and `for_whom` instead of `by` and `to`, and putting them before `what` in the schema, fixed most of that on the seeded threads.
+- It also made up due dates from the date each message was sent, so the commitments call gets the thread without those dates. The model is told to copy the words the mail uses ("on 25 June", "the day before") and never to work a date out.
+- Asking it to quote the sentence each commitment came from, a common way to keep models honest, made it slower and worse here, so that idea was dropped. Letting it think before answering was not an option either: one five-message thread had no answer after five minutes.
+- It still misses some commitments and gets the odd one backwards. So treat the list as a pointer to the messages that matter, and check one before acting on it.
+
 ### A mail client underneath
 
 - Real mail in and out: IMAP sync with imapflow (headers first, bodies fetched in a second pass, a UID watermark so a restart picks up where it stopped) and SMTP sending with Nodemailer.
@@ -51,7 +58,7 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Coming next
 
-- **Commitments and cached digests:** who owes what by when, such as "send the contract by Friday", listed apart from the summary, and digests kept until a new reply arrives so reopening a thread is instant.
+- **Cached digests:** summaries and commitments kept until a new reply arrives, so reopening a thread is instant.
 - **Ask the inbox:** a chat panel that answers from your retrieved mail, cites the messages it used, and says so when nothing relevant came back.
 - **Follow-up radar:** mail you sent that never got a reply.
 
@@ -65,7 +72,7 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Tests
 
-573 tests on the server and 236 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
+592 tests on the server and 243 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
 
 ## Running it
 
