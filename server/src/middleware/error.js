@@ -1,6 +1,12 @@
 import { ZodError } from 'zod';
 import { HttpError } from '../lib/errors.js';
 import { isProd } from '../config/env.js';
+import { AiError } from '../services/ai/errors.js';
+
+// What a failure of the model service means for the request that needed it.
+// Its own codes are passed on, so the client can tell "start Ollama" from
+// "the model answered nonsense".
+const AI_STATUS = { timeout: 504, bad_response: 502, bad_request: 502, aborted: 499 };
 
 export function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
@@ -21,6 +27,10 @@ export function errorHandler(err, req, res, next) {
       code: 'invalid_body',
       fields: Object.fromEntries(err.issues.map((i) => [i.path.join('.'), i.message])),
     });
+  }
+
+  if (err instanceof AiError) {
+    return res.status(AI_STATUS[err.code] ?? 503).json({ error: err.message, code: err.code });
   }
 
   if (err?.code === 11000) {
