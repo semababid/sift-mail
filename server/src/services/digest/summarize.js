@@ -57,9 +57,13 @@ function isOwn(message, self) {
 }
 
 // One message as the model reads it. The user's own mail is marked, so the
-// summary can tell what they said from what was said to them.
-export function digestEmail(message, { self, chars = MESSAGE_CHARS } = {}) {
+// summary can tell what they said from what was said to them, and so is mail
+// sent to a list, which asks nothing of anyone in particular.
+export function digestEmail(message, { self, chars = MESSAGE_CHARS, dates = true } = {}) {
   const from = person(message.from) + (isOwn(message, self) ? ' (you)' : '');
+  const to = [...(message.to ?? []), ...(message.cc ?? [])]
+    .map((p) => person(p) + (p.address?.toLowerCase() === self ? ' (you)' : ''))
+    .join(', ');
   const body =
     message.bodyStatus === 'pending'
       ? '(the text of this message has not been fetched yet)'
@@ -76,15 +80,20 @@ export function digestEmail(message, { self, chars = MESSAGE_CHARS } = {}) {
           .replace(/\n{3,}/g, '\n\n')
           .trim() || '(no text)';
   const cut = body.length > chars ? `${body.slice(0, chars).trimEnd()} [...]` : body;
-  return `From: ${from}\nDate: ${DAY.format(message.sentAt)}\n\n${cut}`;
+  const list = message.bulk ? `\nMailing list: ${message.listName ?? 'yes'}` : '';
+  const headers = [`From: ${from}`, to && `To: ${to}`, dates && `Date: ${DAY.format(message.sentAt)}`, list.trim()];
+  return `${headers.filter(Boolean).join('\n')}\n\n${cut}`;
 }
 
 // The thread as the model reads it, within `budget` characters. When it does
 // not fit, the first message stays, since it says what the conversation is
 // about, and so do as many of the newest as there is room for, since they say
 // where it stands. The ones in between go, with a line saying how many.
-export function threadText(messages, { self, budget = DIGEST_CHARS, chars = MESSAGE_CHARS } = {}) {
-  const emails = messages.map((message) => digestEmail(message, { self, chars }));
+//
+// Each message is numbered by its place in the whole thread, so an answer can
+// point back to one. The numbers skip over the ones left out.
+export function threadText(messages, { self, budget = DIGEST_CHARS, chars = MESSAGE_CHARS, dates } = {}) {
+  const emails = messages.map((message, i) => `Message ${i + 1}\n${digestEmail(message, { self, chars, dates })}`);
   const SEPARATOR = '\n\n---\n\n';
 
   let used = emails[0].length;

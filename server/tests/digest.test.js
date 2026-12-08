@@ -33,6 +33,22 @@ describe('digestEmail', () => {
     );
   });
 
+  it('says who a message went to, marking the user, and when it came from a mailing list', () => {
+    const message = mail({
+      to: [{ name: 'Semab', address: SELF }],
+      cc: [{ address: 'jonas@mail.example' }],
+      bulk: true,
+      listName: 'Fachschaft Informatik',
+    });
+    expect(digestEmail(message, { self: SELF })).toMatch(
+      /^From: Anna Weber <anna@vermieter\.example>\nTo: Semab <semab@sift\.example> \(you\), jonas@mail\.example\nDate: Sun, 3 May 2026\nMailing list: Fachschaft Informatik\n\n/,
+    );
+  });
+
+  it('can leave the date out', () => {
+    expect(digestEmail(mail(), { self: SELF, dates: false })).toBe('From: Anna Weber <anna@vermieter.example>\n\nHallo');
+  });
+
   it('leaves out what the message quotes, with the line that introduces it', () => {
     const english = 'Sounds good.\n\nOn Sun, 3 May 2026 at 10:00, Anna Weber <anna@vermieter.example> wrote:\n> Is Friday fine?\n> Anna';
     const german = 'Passt.\n\nAm Mo., 3. Mai 2026 um 10:00 Uhr schrieb Anna Weber <anna@vermieter.example>:\n>Geht Freitag?';
@@ -93,19 +109,24 @@ describe('threadText', () => {
   });
 
   it('keeps the first message and the newest when the thread is too long, and says how many went', () => {
-    // Each message is a little over 300 characters, so a budget of 1,000
-    // holds three of them.
-    const { text, omitted } = threadText(messages(10, 250), { self: SELF, budget: 1000 });
+    // Each message is about 340 characters with its number, so a budget of
+    // 1,100 holds three of them.
+    const { text, omitted } = threadText(messages(10, 250), { self: SELF, budget: 1100 });
     expect([...text.matchAll(/message (\d)/g)].map((m) => m[1])).toEqual(['0', '8', '9']);
     expect(omitted).toBe(7);
-    expect(text).toMatch(/message 0 x+\n\n---\n\n\(7 messages left out here\)\n\n---\n\nFrom:/);
-    expect(text.length).toBeLessThan(1000 + 100);
+    expect(text).toMatch(/message 0 x+\n\n---\n\n\(7 messages left out here\)\n\n---\n\nMessage 9\nFrom:/);
+    expect(text.length).toBeLessThan(1100 + 100);
   });
 
   it('stays within the budget on a long thread of long messages', () => {
     const { text, omitted } = threadText(messages(40, 5000), { self: SELF });
     expect(text.length).toBeLessThanOrEqual(DIGEST_CHARS + 100);
     expect(omitted).toBe(40 - Math.floor(DIGEST_CHARS / (MESSAGE_CHARS + 100)));
+  });
+
+  it('numbers each message by its place in the whole thread', () => {
+    const { text } = threadText(messages(10, 250), { self: SELF, budget: 1100 });
+    expect([...text.matchAll(/^Message (\d+)$/gm)].map((m) => m[1])).toEqual(['1', '9', '10']);
   });
 
   it('says "message" for one', () => {
