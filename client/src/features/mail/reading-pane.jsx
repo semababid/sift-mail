@@ -122,7 +122,13 @@ function MessageView({ message, selfAddress, onReply, onContinueDraft }) {
     count(replyRecipients(message, selfAddress, { all: true })) > count(replyRecipients(message, selfAddress));
 
   return (
-    <article aria-label={`From ${sender}`} className="rounded-lg border border-stone-200 bg-white p-5">
+    // The id and tabIndex let a commitment in the summary take you here.
+    <article
+      id={`message-${message.id}`}
+      tabIndex={-1}
+      aria-label={`From ${sender}`}
+      className="scroll-mt-4 rounded-lg border border-stone-200 bg-white p-5 focus:outline-none"
+    >
       <div className="flex flex-wrap items-baseline gap-x-2">
         <p className="font-medium">{sender}</p>
         <p className="min-w-0 flex-1 truncate text-sm text-stone-500">{message.from.address}</p>
