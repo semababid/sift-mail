@@ -98,7 +98,12 @@ function Conversation({ threadId, closeTo, onReply, onContinueDraft, onToggleSta
           />
         </div>
         <BucketNote thread={thread} messages={conversation.data.messages} />
-        <ThreadDigest threadId={threadId} messages={conversation.data.messages} ask={summarizeAsk} />
+        <ThreadDigest
+          threadId={threadId}
+          messages={conversation.data.messages}
+          saved={conversation.data.digest}
+          ask={summarizeAsk}
+        />
       </header>
       <ol className="space-y-4 px-8 py-6">
         {conversation.data.messages.map((message) => (

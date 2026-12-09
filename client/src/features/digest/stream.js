@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api-client.js';
+import { threadKey } from '../mail/queries.js';
 
 // The thread digest comes as server-sent events (see the server's
 // thread.controller.js). EventSource would read them, but it cannot be
@@ -17,10 +19,12 @@ export class DigestError extends Error {
 // Calls `onEvent({ event, data })` for every event, and resolves when the
 // stream ends. Rejects with a DigestError when the server refuses. Cancelled
 // by `signal`, it rejects with an AbortError before the answer starts, and
-// stops reading and resolves after.
-export async function streamDigest(threadId, { onEvent, signal }) {
+// stops reading and resolves after. `fresh` has the model write a new summary
+// even when the server has one saved.
+export async function streamDigest(threadId, { onEvent, signal, fresh = false }) {
   // fetch needs a whole address outside the browser, in tests.
   const url = new URL(`/api/threads/${threadId}/digest`, import.meta.env.VITE_API_URL || window.location.origin);
+  if (fresh) url.searchParams.set('fresh', '1');
   const open = () => fetch(url, { credentials: 'include', headers: { accept: 'text/event-stream' }, signal });
 
   let res = await open();
@@ -70,6 +74,23 @@ function parseEvent(block) {
 // again, even for a thread closed and opened again.
 let runs = 0;
 
+// A summary the server had saved, shown as if it had just been written. Its
+// commitments, when they were saved too, come with it.
+function fromSaved(saved) {
+  runs += 1;
+  return { status: 'done', text: saved.summary.summary, result: saved.summary, run: runs, saved: saved.commitments };
+}
+
+// Puts what the server has just saved into the open thread's cached answer,
+// so it is there the next time the thread opens, before the thread has been
+// fetched again.
+export function rememberDigest(queryClient, threadId, kind, result) {
+  const kept = { ...result, savedAt: result.savedAt ?? new Date().toISOString() };
+  queryClient.setQueryData(threadKey(threadId), (data) =>
+    data ? { ...data, digest: { summary: null, commitments: null, ...data.digest, [kind]: kept } } : data,
+  );
+}
+
 function explain(err) {
   if (err instanceof DigestError) {
     if (err.status === 404) return 'This conversation is not here any more.';
@@ -86,18 +107,34 @@ function explain(err) {
 // waiting (for the model's first words) to writing to done; or to failed, or
 // stopped when the user stops it partway. Hiding it, or leaving the thread,
 // cancels it.
-export function useDigest(threadId) {
+//
+// `saved` is what the server had saved for the thread when it was fetched,
+// { summary, commitments }. A saved summary is shown straight away, and also
+// when it turns up later, as it does when the thread was shown from the cache
+// first, unless the user has hidden the summary since. `start({ fresh })`
+// asks for a new one.
+export function useDigest(threadId, saved) {
+  const queryClient = useQueryClient();
   const [state, setState] = useState({ status: 'idle', text: '' });
   const running = useRef(null);
 
   useEffect(() => () => running.current?.abort(), []);
 
-  const start = useCallback(async () => {
+  // Set while rendering rather than in an effect, so a saved summary is there
+  // in the first frame, with no Summarize button before it.
+  const savedAt = saved?.summary?.savedAt;
+  const [seen, setSeen] = useState(null);
+  if (savedAt && savedAt !== seen) {
+    setSeen(savedAt);
+    if (state.status === 'idle' && !state.hidden) setState(fromSaved(saved));
+  }
+
+  const start = useCallback(async ({ fresh = false } = {}) => {
     running.current?.abort();
     const mine = new AbortController();
     running.current = mine;
     runs += 1;
-    setState({ status: 'waiting', text: '', run: runs });
+    setState({ status: 'waiting', text: '', run: runs, fresh });
 
     let ended = false;
     const onEvent = ({ event, data }) => {
@@ -107,7 +144,9 @@ export function useDigest(threadId) {
       else if (event === 'text') setState((s) => ({ ...s, status: 'writing', text: s.text + data.text }));
       else if (event === 'done') {
         ended = true;
-        setState((s) => ({ status: 'done', text: data.summary, result: data, run: s.run }));
+        setState((s) => ({ status: 'done', text: data.summary, result: data, run: s.run, fresh: s.fresh }));
+        // The server keeps every summary but one that was cut off.
+        if (!data.cutOff) rememberDigest(queryClient, threadId, 'summary', data);
       } else if (event === 'error') {
         ended = true;
         setState((s) => ({ ...s, status: 'failed', error: `The model could not finish the summary: ${data.message}.` }));
@@ -115,14 +154,14 @@ export function useDigest(threadId) {
     };
 
     try {
-      await streamDigest(threadId, { onEvent, signal: mine.signal });
+      await streamDigest(threadId, { onEvent, signal: mine.signal, fresh });
       if (!ended && !mine.signal.aborted) {
         setState((s) => ({ ...s, status: 'failed', error: 'The summary stopped before it was finished.' }));
       }
     } catch (err) {
       if (!mine.signal.aborted) setState((s) => ({ ...s, status: 'failed', error: explain(err) }));
     }
-  }, [threadId]);
+  }, [threadId, queryClient]);
 
   const stop = useCallback(() => {
     running.current?.abort();
@@ -131,7 +170,7 @@ export function useDigest(threadId) {
 
   const hide = useCallback(() => {
     running.current?.abort();
-    setState({ status: 'idle', text: '' });
+    setState({ status: 'idle', text: '', hidden: true });
   }, []);
 
   return { ...state, start, stop, hide };

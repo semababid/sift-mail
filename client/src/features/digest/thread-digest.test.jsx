@@ -178,14 +178,14 @@ describe('the thread summary', () => {
     await within(summary()).findByText(/Written by/);
     expect(digestCalls(mail)).toEqual([`GET /api/threads/${threads[0].id}/digest`]);
 
-    // Not carried over to the next conversation opened, nor made again on
-    // coming back to this one.
+    // Not carried over to the next conversation opened. Coming back to this
+    // one shows the summary the server kept, without asking for it again.
     await user.keyboard('j');
     await screen.findByRole('heading', { name: 'Wohnung' });
     expect(screen.getByRole('button', { name: 'Summarize' })).toBeInTheDocument();
     await user.keyboard('k');
     await screen.findByRole('heading', { name: 'Kino morgen?' });
-    expect(await screen.findByRole('button', { name: 'Summarize' })).toBeInTheDocument();
+    expect(within(summary()).getByText('Mara asks whether tomorrow still works.')).toBeInTheDocument();
     expect(digestCalls(mail)).toHaveLength(1);
   });
 

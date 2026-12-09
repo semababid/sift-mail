@@ -1,16 +1,20 @@
 import { useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api-client.js';
+import { rememberDigest } from './stream.js';
 
 // Who owes what, from the server's commitments route. Asked for once the
 // summary is written, so the two do not wait on the model together, and
-// again with every new summary (`run`).
+// again with every new summary (`run`). `saved` is the list the server had
+// saved, shown without asking; `fresh` has the model look again even when the
+// server has a list saved, which is what "Summarize again" wants.
 //
 // Leaving cancels the request, which stops the model on the server. The
 // cancelling is done here rather than through React Query's signal: with
 // that, React mounting the list twice in development cancelled the first
 // request and sent a second, and the model started on both.
-function useCommitments(threadId, run) {
+function useCommitments(threadId, run, { saved, fresh }) {
+  const queryClient = useQueryClient();
   const request = useRef(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -26,10 +30,14 @@ function useCommitments(threadId, run) {
 
   return useQuery({
     queryKey: ['commitments', threadId, run],
-    queryFn: () => {
+    queryFn: async () => {
       request.current = new AbortController();
-      return api.get(`/api/threads/${threadId}/commitments`, { signal: request.current.signal }).then((res) => res.data);
+      const params = fresh ? { fresh: 1 } : undefined;
+      const { data } = await api.get(`/api/threads/${threadId}/commitments`, { params, signal: request.current.signal });
+      rememberDigest(queryClient, threadId, 'commitments', data);
+      return data;
     },
+    initialData: saved ?? undefined,
     staleTime: Infinity,
     retry: false,
   });
@@ -48,8 +56,8 @@ function showMessage(id) {
   article?.focus({ preventScroll: true });
 }
 
-export default function Commitments({ threadId, run, messages }) {
-  const query = useCommitments(threadId, run);
+export default function Commitments({ threadId, run, saved, fresh, messages }) {
+  const query = useCommitments(threadId, run, { saved, fresh });
   // The model numbers messages without the drafts, so the numbers here do too.
   const number = (id) => messages.filter((m) => !m.isDraft).findIndex((m) => m.id === id) + 1;
 

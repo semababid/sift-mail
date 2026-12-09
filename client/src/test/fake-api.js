@@ -128,6 +128,10 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
     // What the commitments route answers: `list`, after `wait` settles if it
     // is set, or the error `failure` ({ status, code, error }).
     commitments: { list: [], wait: null, failure: null },
+    // What the server has kept of each thread's digest, by thread id:
+    // { summary, commitments }. Kept and handed back as the server does,
+    // until a request with fresh=1.
+    saved: {},
   };
   const calls = [];
   let draftCount = 0;
@@ -138,6 +142,8 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
     calls.push({ call: `${request.method} ${url.pathname}`, url });
   };
   const failure = (status) => HttpResponse.json({ error: 'something went wrong', code: 'internal' }, { status });
+  const savedOf = (threadId) => (state.saved[threadId] ??= { summary: null, commitments: null });
+  const isFresh = (request) => new URL(request.url).searchParams.get('fresh') === '1';
   const draftNotFound = () => HttpResponse.json({ error: 'draft not found', code: 'not_found' }, { status: 404 });
   const people = (addresses) => addresses.map((address) => ({ address }));
 
@@ -206,10 +212,14 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
       const { list, wait, failure: fails } = state.commitments;
       const thread = state.threads.find((t) => t.id === params.id);
       if (!thread) return HttpResponse.json({ error: 'thread not found', code: 'not_found' }, { status: 404 });
+      const kept = savedOf(thread.id);
+      if (kept.commitments && !isFresh(request)) return HttpResponse.json(kept.commitments);
       if (wait) await wait;
       if (fails) return HttpResponse.json({ error: fails.error, code: fails.code }, { status: fails.status });
       const messageCount = (state.messages[thread.id] ?? []).filter((m) => !m.isDraft).length;
-      return HttpResponse.json({ commitments: list, model: 'fake/chat', messageCount, omitted: 0 });
+      const result = { commitments: list, model: 'fake/chat', messageCount, omitted: 0 };
+      kept.commitments = { ...result, savedAt: new Date().toISOString() };
+      return HttpResponse.json(result);
     }),
 
     http.get('/api/threads/:id/digest', ({ request, params }) => {
@@ -227,6 +237,12 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
 
       const messageCount = (state.messages[thread.id] ?? []).filter((m) => !m.isDraft).length;
       const encoder = new TextEncoder();
+      const kept = savedOf(thread.id);
+      if (kept.summary && !isFresh(request)) {
+        const events = [['start', { messageCount }], ['text', { text: kept.summary.summary }], ['done', kept.summary]];
+        const text = events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+        return new HttpResponse(text, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+      }
       let held = Promise.resolve();
       if (digest.hold != null) held = new Promise((resolve) => (digest.release = resolve));
       const body = new ReadableStream({
@@ -240,7 +256,9 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
           if (digest.failure) send('error', digest.failure);
           else if (!digest.drop) {
             const { model, omitted, cutOff } = digest;
-            send('done', { summary: digest.pieces.join('').trim(), cutOff, model, messageCount, omitted });
+            const result = { summary: digest.pieces.join('').trim(), cutOff, model, messageCount, omitted };
+            send('done', result);
+            if (!cutOff) kept.summary = { ...result, savedAt: new Date().toISOString() };
           }
           controller.close();
         },
@@ -252,7 +270,8 @@ export function fakeMailApi({ threads = [], messages = {}, labels = [], drafts =
       record(request);
       const thread = state.threads.find((t) => t.id === params.id);
       if (!thread) return HttpResponse.json({ error: 'thread not found', code: 'not_found' }, { status: 404 });
-      return HttpResponse.json({ thread, messages: state.messages[thread.id] ?? [] });
+      const { summary = null, commitments = null } = state.saved[thread.id] ?? {};
+      return HttpResponse.json({ thread, messages: state.messages[thread.id] ?? [], digest: { summary, commitments } });
     }),
 
     http.post('/api/threads/batch', async ({ request }) => {
