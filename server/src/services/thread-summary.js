@@ -1,4 +1,4 @@
-import { Thread, Message } from '../models/index.js';
+import { Thread, Message, Digest } from '../models/index.js';
 import { normalizeSubject } from '../lib/text.js';
 import { TRIAGE_FOLDERS } from '../lib/constants.js';
 
@@ -40,7 +40,7 @@ export async function refreshThread(threadId) {
     .lean();
 
   if (messages.length === 0) {
-    await Thread.deleteOne({ _id: threadId });
+    await Promise.all([Thread.deleteOne({ _id: threadId }), Digest.deleteMany({ threadId })]);
     return null;
   }
 
