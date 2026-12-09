@@ -4,7 +4,7 @@ A mail client that reads your inbox before you do.
 
 Sift is a full MERN application, but it is not another Gmail skin with a folder list and a compose box. Displaying email is easy. Working out which of it deserves your attention is the hard part, so that is where the code went. Every message is embedded, sorted by what it asks of you, and searchable by meaning as well as by keyword.
 
-**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Stage 7 has started: thread summaries stream in, with a list of who owes what under them. Cached digests, the inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
+**Status:** stages 1 to 6 of 10 are built: the mail client, real mail over IMAP and SMTP, semantic search, and intent triage with a correction loop. Stage 7 has started: thread summaries stream in, with a list of who owes what under them, and both are kept until the thread changes. The inbox chat and the follow-up radar come next. [docs/ROADMAP.md](docs/ROADMAP.md) has the build order.
 
 ## What works now
 
@@ -46,6 +46,13 @@ Open a conversation and press Summarize (or pick it from `⌘K`), and a few sent
 - Asking it to quote the sentence each commitment came from, a common way to keep models honest, made it slower and worse here, so that idea was dropped. Letting it think before answering was not an option either: one five-message thread had no answer after five minutes.
 - It still misses some commitments and gets the odd one backwards. So treat the list as a pointer to the messages that matter, and check one before acting on it.
 
+**Kept until the thread changes.** A summary and its commitments are saved in MongoDB under a hash of what went into them: the ids of the messages the model read, the full prompt and the model's name. They come back with the thread when it is opened, so they are on screen in the first frame and the model is not asked again. A new reply changes the hash. So does a changed prompt or another model, which a key made of message ids alone would miss. Summarize again asks for both anew.
+
+- On a made-up twenty-message thread, the first time took 8 seconds for the summary and 15 more for the commitments. After a page reload, the seeded seven-message thread came back with both in a single 90 ms request.
+- Drafts are left out of the hash, since the model never reads them. A message whose text had not been downloaded yet does count, because the model was told the text was missing, and the hash changes once it arrives.
+- A summary that failed or ran out of room is not kept.
+- The browser puts a new summary straight into its cached copy of the thread, so going back to a thread shows the summary at once, without a Summarize button flashing up first.
+
 ### A mail client underneath
 
 - Real mail in and out: IMAP sync with imapflow (headers first, bodies fetched in a second pass, a UID watermark so a restart picks up where it stopped) and SMTP sending with Nodemailer.
@@ -58,7 +65,6 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Coming next
 
-- **Cached digests:** summaries and commitments kept until a new reply arrives, so reopening a thread is instant.
 - **Ask the inbox:** a chat panel that answers from your retrieved mail, cites the messages it used, and says so when nothing relevant came back.
 - **Follow-up radar:** mail you sent that never got a reply.
 
@@ -72,7 +78,7 @@ The reading pane shows the plain text of a message. Mail that only has an HTML v
 
 ## Tests
 
-592 tests on the server and 243 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
+608 tests on the server and 251 on the client, run on every step. When a test exists to guard a particular bug, the code was broken on purpose to check that the test fails.
 
 ## Running it
 
