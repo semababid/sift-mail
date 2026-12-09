@@ -28,6 +28,12 @@ export const THREAD_ACTIONS = [
   'resetBucket',
 ];
 
+// A summary or the commitments of a thread. fresh=1 asks the model again
+// instead of answering with a saved one, and replaces it.
+export const digestQuery = z.strictObject({
+  fresh: z.literal('1').optional(),
+});
+
 // How many conversations each bucket of a folder holds, for the tabs.
 export const bucketCountsQuery = z.object({
   folder: z.enum(FOLDERS).default('inbox'),
