@@ -81,19 +81,22 @@ describe('the commitments under a summary', () => {
     expect(await within(list()).findByText('Nobody has promised or been asked to do anything here.')).toBeInTheDocument();
   });
 
-  it('are asked for again with every new summary, including one written after hiding', async () => {
+  it('are asked for again with every new summary, and looked for afresh with Summarize again', async () => {
     const { user, mail } = await summarized();
     await within(list()).findByText(/Nobody/);
     const summary = screen.getByRole('region', { name: 'Summary' });
+    const fresh = () => commitmentCalls(mail).map(({ url }) => url.searchParams.get('fresh'));
 
     await user.click(within(summary).getByRole('button', { name: 'Summarize again' }));
     await screen.findByText(/Written by/);
-    await waitFor(() => expect(commitmentCalls(mail)).toHaveLength(2));
+    await waitFor(() => expect(fresh()).toEqual([null, '1']));
 
+    // The summary written after hiding is the one the server kept, and so
+    // are its commitments.
     await user.click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Hide' }));
     await user.click(screen.getByRole('button', { name: 'Summarize' }));
     await screen.findByText(/Written by/);
-    await waitFor(() => expect(commitmentCalls(mail)).toHaveLength(3));
+    await waitFor(() => expect(fresh()).toEqual([null, '1', null]));
   });
 
   // The fake server cannot see a request being cancelled, so this looks at
